@@ -1,0 +1,12 @@
+# Cabeceras HTTP para Cloudflare Workers Static Assets (control real de actualizaciones PWA)
+/version.json
+  Cache-Control: no-cache
+
+/sw.js
+  Cache-Control: no-cache
+
+/manifest.webmanifest
+  Cache-Control: no-cache
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

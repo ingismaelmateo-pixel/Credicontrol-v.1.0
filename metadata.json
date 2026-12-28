@@ -1,0 +1,6 @@
+{
+  "name": "CrediControl",
+  "description": "Sistema integral para administrar y controlar tarjetas de crédito personales, consumos, pagos, fechas de corte, estados de cuenta, presupuestos y reportes financieros.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

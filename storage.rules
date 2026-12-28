@@ -1,0 +1,71 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Global default-deny safety net
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isVerifiedOwner(userId) {
+      return request.auth != null &&
+        request.auth.uid == userId &&
+        request.auth.token.email_verified == true;
+    }
+
+    // Private per-user bank statement PDFs (max 15 MB, PDF only)
+    match /users/{userId}/statements/{statementId}/{fileName} {
+      allow read: if request.auth != null &&
+        request.auth.uid == userId &&
+        isValidId(statementId);
+
+      allow create, update: if isVerifiedOwner(userId) &&
+        isValidId(statementId) &&
+        fileName.size() >= 5 && fileName.size() <= 128 &&
+        fileName.matches('^[a-zA-Z0-9._\\-]+\\.(pdf|PDF)$') &&
+        request.resource.size > 0 &&
+        request.resource.size <= 15 * 1024 * 1024 &&
+        request.resource.contentType == 'application/pdf';
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(statementId);
+    }
+
+    // Private per-user consumption invoice / receipt attachments (max 10 MB, PDF/JPG/PNG/WebP)
+    match /users/{userId}/transactions/{transactionId}/{fileName} {
+      allow read: if request.auth != null &&
+        request.auth.uid == userId &&
+        isValidId(transactionId);
+
+      allow create, update: if isVerifiedOwner(userId) &&
+        isValidId(transactionId) &&
+        fileName.size() >= 5 && fileName.size() <= 128 &&
+        fileName.matches('^[a-zA-Z0-9._\\-]+\\.(pdf|PDF|jpg|JPG|jpeg|JPEG|png|PNG|webp|WEBP)$') &&
+        request.resource.size > 0 &&
+        request.resource.size <= 10 * 1024 * 1024 &&
+        request.resource.contentType.matches('^(application/pdf|image/jpeg|image/png|image/webp)$');
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(transactionId);
+    }
+
+    // Private per-user payment invoice / receipt attachments (max 10 MB, PDF/JPG/PNG/WebP)
+    match /users/{userId}/payments/{paymentId}/{fileName} {
+      allow read: if request.auth != null &&
+        request.auth.uid == userId &&
+        isValidId(paymentId);
+
+      allow create, update: if isVerifiedOwner(userId) &&
+        isValidId(paymentId) &&
+        fileName.size() >= 5 && fileName.size() <= 128 &&
+        fileName.matches('^[a-zA-Z0-9._\\-]+\\.(pdf|PDF|jpg|JPG|jpeg|JPEG|png|PNG|webp|WEBP)$') &&
+        request.resource.size > 0 &&
+        request.resource.size <= 10 * 1024 * 1024 &&
+        request.resource.contentType.matches('^(application/pdf|image/jpeg|image/png|image/webp)$');
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(paymentId);
+    }
+  }
+}
