@@ -1,8 +1,10 @@
 import type { CardBrand, CreditCard, Currency } from '../types/finance';
 import type { IncomeRecord } from '../types/planning';
+import type { LoanPaymentRecord, LoanRecord } from '../types/loan';
 import type { LedgerPayment, LedgerTransaction } from '../types/transaction';
 import { computeCardLedgerBalanceMinor } from './ledger';
 import { formatConsumoCompactMoney } from './consumosView';
+import { resolveEffectiveLoanStatus } from './loansView';
 import {
   daysBetweenIso,
   daysInMonth,
@@ -71,6 +73,7 @@ export interface CalendarEventItem {
   chipSubtitle: string;
   subtitle: string;
   cardId?: string;
+  loanId?: string;
   cardName?: string;
   cardBrand?: CardBrand;
   bank?: string;
@@ -232,6 +235,8 @@ export function buildCalendarEventsForPeriod(params: {
   transactions: LedgerTransaction[];
   ledgerPayments: LedgerPayment[];
   incomes?: IncomeRecord[];
+  loans?: LoanRecord[];
+  loanPayments?: LoanPaymentRecord[];
   todayIso?: string;
 }): CalendarEventItem[] {
   const {
@@ -240,6 +245,8 @@ export function buildCalendarEventsForPeriod(params: {
     transactions,
     ledgerPayments,
     incomes = [],
+    loans = [],
+    loanPayments = [],
     todayIso = getTodayIso(),
   } = params;
 
@@ -396,6 +403,57 @@ export function buildCalendarEventsForPeriod(params: {
     });
   }
 
+  // 4. Loan & debt due dates ('due') inside selected period
+  const loanMap = new Map(loans.map((l) => [l.id, l]));
+  for (const loan of loans) {
+    if (loan.status === 'Pagado' || loan.remainingBalanceMinor <= 0) continue;
+    if (!loan.nextDueDate || !loan.nextDueDate.startsWith(period)) continue;
+    const days = daysBetweenIso(todayIso, loan.nextDueDate);
+    const effectiveStatus = resolveEffectiveLoanStatus(loan, todayIso);
+    const installmentMinor = Math.min(loan.installmentAmountMinor, loan.remainingBalanceMinor);
+    events.push({
+      id: `loan_due_${loan.id}_${loan.nextDueDate}`,
+      type: 'due',
+      date: loan.nextDueDate,
+      title: `Cuota ${loan.kind} · ${loan.name}`,
+      chipTitle: 'Cuota',
+      chipSubtitle: loan.name.slice(0, 12),
+      subtitle: `Cuota: ${formatConsumoCompactMoney(installmentMinor, loan.currency)} | ${loan.lender || loan.category}`,
+      loanId: loan.id,
+      bank: loan.lender || loan.category,
+      amountMinor: installmentMinor,
+      currency: loan.currency,
+      status: effectiveStatus,
+      daysFromToday: days,
+      isOverdue: effectiveStatus === 'Vencido',
+      isSettled: false,
+    });
+  }
+
+  // 5. Loan payments ('paid') recorded inside selected period
+  for (const lp of loanPayments) {
+    if (!lp.date.startsWith(period)) continue;
+    const loan = loanMap.get(lp.loanId);
+    const days = daysBetweenIso(todayIso, lp.date);
+    events.push({
+      id: `loan_paid_${lp.id}`,
+      type: 'paid',
+      date: lp.date,
+      title: `Abono ${loan?.kind ?? 'Préstamo'} · ${loan?.name ?? 'Deuda'}`,
+      chipTitle: 'Abono',
+      chipSubtitle: loan?.name.slice(0, 12) ?? 'Préstamo',
+      subtitle: `${formatConsumoCompactMoney(lp.amountMinor, lp.currency)} (${lp.paymentType}) | ${lp.paymentMethod}`,
+      loanId: lp.loanId,
+      bank: loan?.lender,
+      amountMinor: lp.amountMinor,
+      currency: lp.currency,
+      status: 'Completado',
+      daysFromToday: days,
+      isOverdue: false,
+      isSettled: true,
+    });
+  }
+
   const typeOrder: Record<CalendarEventType, number> = {
     due: 0,
     cutoff: 1,
@@ -460,6 +518,8 @@ export function buildUpcomingCalendarEvents(params: {
   transactions: LedgerTransaction[];
   ledgerPayments: LedgerPayment[];
   incomes?: IncomeRecord[];
+  loans?: LoanRecord[];
+  loanPayments?: LoanPaymentRecord[];
   todayIso?: string;
   limit?: number;
   basePeriod?: string;
@@ -469,6 +529,8 @@ export function buildUpcomingCalendarEvents(params: {
     transactions,
     ledgerPayments,
     incomes = [],
+    loans = [],
+    loanPayments = [],
     todayIso = getTodayIso(),
     limit = 6,
     basePeriod,
@@ -486,6 +548,8 @@ export function buildUpcomingCalendarEvents(params: {
       transactions,
       ledgerPayments,
       incomes,
+      loans,
+      loanPayments,
       todayIso,
     });
     for (const ev of monthEvs) {
@@ -517,9 +581,20 @@ export function buildYearCalendarOverview(params: {
   transactions: LedgerTransaction[];
   ledgerPayments: LedgerPayment[];
   incomes?: IncomeRecord[];
+  loans?: LoanRecord[];
+  loanPayments?: LoanPaymentRecord[];
   todayIso?: string;
 }): CalendarYearMonthSummary[] {
-  const { year, cards, transactions, ledgerPayments, incomes = [], todayIso = getTodayIso() } = params;
+  const {
+    year,
+    cards,
+    transactions,
+    ledgerPayments,
+    incomes = [],
+    loans = [],
+    loanPayments = [],
+    todayIso = getTodayIso(),
+  } = params;
 
   return Array.from({ length: 12 }, (_, idx) => {
     const monthNumber = idx + 1;
@@ -530,6 +605,8 @@ export function buildYearCalendarOverview(params: {
       transactions,
       ledgerPayments,
       incomes,
+      loans,
+      loanPayments,
       todayIso,
     });
 
@@ -572,11 +649,13 @@ export function getContextualCalendarTip(params: {
 }): string {
   const overdue = params.upcomingEvents.find((e) => e.isOverdue);
   if (overdue) {
-    return `Tienes un vencimiento atrasado en ${overdue.cardName ?? 'tu tarjeta'}. Paga pronto para reducir cargos por mora.`;
+    const label = overdue.cardName ?? overdue.title;
+    return `Tienes un vencimiento atrasado en ${label}. Paga pronto para reducir cargos por mora.`;
   }
   const soonestDue = params.upcomingEvents.find((e) => e.type === 'due' && !e.isSettled && e.daysFromToday <= 5);
   if (soonestDue) {
-    return `${soonestDue.cardName ?? 'Tu tarjeta'} vence ${soonestDue.daysFromToday === 0 ? 'hoy' : `en ${soonestDue.daysFromToday} día(s)`}. Paga antes de la fecha límite para evitar intereses.`;
+    const label = soonestDue.cardName ?? soonestDue.title;
+    return `${label} vence ${soonestDue.daysFromToday === 0 ? 'hoy' : `en ${soonestDue.daysFromToday} día(s)`}. Paga antes de la fecha límite para evitar intereses.`;
   }
   return 'Paga antes de la fecha límite para evitar intereses.';
 }

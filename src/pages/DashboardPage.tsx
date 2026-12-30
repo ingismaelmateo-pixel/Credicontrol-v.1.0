@@ -12,6 +12,7 @@ import {
   Clock,
   CreditCard,
   Fuel,
+  Handshake,
   Landmark,
   PieChart as PieChartIcon,
   PiggyBank,
@@ -105,6 +106,13 @@ function ActivityCategoryIcon({ item }: { item: RecentActivityItem }) {
       </span>
     );
   }
+  if (item.kind === 'loan_payment') {
+    return (
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-700">
+        <Handshake className="h-4 w-4" />
+      </span>
+    );
+  }
   if (item.kind === 'income') {
     return (
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[#1D63DC]">
@@ -163,6 +171,8 @@ export function DashboardPage() {
     budgets,
     incomes,
     reserves,
+    loans,
+    loanPayments,
     preferences,
     dataLoading,
   } = useApp();
@@ -287,6 +297,21 @@ export function DashboardPage() {
     return pool.sort((a, b) => a.metrics.daysToDue - b.metrics.daysToDue).slice(0, 3);
   }, [cardDetails, selectedCurrency]);
 
+  const upcomingDueLoans = useMemo(() => {
+    return loans
+      .filter((l) => l.currency === selectedCurrency && l.status !== 'Pagado' && l.remainingBalanceMinor > 0)
+      .sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate))
+      .slice(0, 2);
+  }, [loans, selectedCurrency]);
+
+  const activeLoanDebtMinor = useMemo(
+    () =>
+      loans
+        .filter((l) => l.currency === selectedCurrency && l.status !== 'Pagado')
+        .reduce((sum, l) => sum + l.remainingBalanceMinor, 0),
+    [loans, selectedCurrency],
+  );
+
   const recentActivity = useMemo(
     () =>
       buildRecentActivityFeed({
@@ -294,10 +319,12 @@ export function DashboardPage() {
         payments: ledgerPayments,
         incomes,
         cards,
+        loans,
+        loanPayments,
         currency: selectedCurrency,
         limit: 4,
       }),
-    [cards, incomes, ledgerPayments, selectedCurrency, transactions],
+    [cards, incomes, ledgerPayments, loanPayments, loans, selectedCurrency, transactions],
   );
 
   const categoryBreakdown = useMemo(() => {
@@ -363,11 +390,13 @@ export function DashboardPage() {
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-2xl bg-gradient-to-br from-[#1E40AF] via-[#1D4ED8] to-[#0B2A6B] p-5 text-white shadow-sm">
-            <p className="text-xs font-medium text-blue-100">Deuda Total</p>
+            <p className="text-xs font-medium text-blue-100">Deuda en Préstamos</p>
             <p className="mt-1 font-mono text-2xl font-bold tabular-nums">
-              {formatMoneyDisplay(0, selectedCurrency)}
+              {formatMoneyDisplay(activeLoanDebtMinor, selectedCurrency)}
             </p>
-            <p className="mt-1 text-xs text-blue-100/80">Sin tarjetas registradas</p>
+            <p className="mt-1 text-xs text-blue-100/80">
+              {loans.length > 0 ? `${loans.length} préstamo(s)/deuda(s)` : 'Sin tarjetas registradas'}
+            </p>
           </div>
           <div className="rounded-2xl bg-gradient-to-br from-[#199254] via-[#15803D] to-[#0B532C] p-5 text-white shadow-sm">
             <p className="text-xs font-medium text-emerald-100">Crédito Disponible</p>
@@ -400,13 +429,19 @@ export function DashboardPage() {
             Tu cuenta privada está lista
           </h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
-            Aún no hay tarjetas registradas. Agrega tu primera tarjeta de crédito para comenzar a controlar tus consumos, pagos y vencimientos en DOP o USD.
+            Aún no hay tarjetas registradas. Agrega tu primera tarjeta de crédito o administra tus préstamos y deudas en DOP o USD.
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Button asChild variant="primary">
               <Link to="/tarjetas">
                 <Plus className="h-4 w-4" />
                 Registrar primera tarjeta
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/prestamos">
+                <Handshake className="h-4 w-4" />
+                Ir a Préstamos y Deudas
               </Link>
             </Button>
           </div>
@@ -735,13 +770,13 @@ export function DashboardPage() {
               </h2>
             </div>
 
-            {upcomingDueCards.length === 0 ? (
+            {upcomingDueCards.length === 0 && upcomingDueLoans.length === 0 ? (
               <div className="rounded-xl border border-rose-200/70 bg-white/80 p-4 text-center text-xs text-slate-600">
-                No tienes tarjetas activas con vencimientos pendientes.
+                No tienes tarjetas ni préstamos activos con vencimientos pendientes.
               </div>
             ) : (
               <div className="space-y-2.5">
-                {upcomingDueCards.slice(0, 2).map((item) => (
+                {upcomingDueCards.slice(0, upcomingDueLoans.length > 0 ? 1 : 2).map((item) => (
                   <Link
                     key={item.card.id}
                     to="/pagos"
@@ -760,6 +795,33 @@ export function DashboardPage() {
                     </div>
                     <span className="shrink-0 whitespace-nowrap rounded-lg bg-rose-50 px-2 py-1 font-mono text-xs font-bold text-[#B91C1C] tabular-nums">
                       {formatMoneyDisplay(item.ledger.postedBalanceMinor, item.card.currency)}
+                    </span>
+                  </Link>
+                ))}
+                {upcomingDueLoans.slice(0, 1).map((loan) => (
+                  <Link
+                    key={loan.id}
+                    to="/prestamos"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-rose-100 bg-white px-3 py-2.5 shadow-2xs transition-colors hover:border-rose-300"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#1D63DC]">
+                        <Handshake className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-[#0F2749]">
+                          {loan.name}
+                        </p>
+                        <p className="truncate text-[11px] text-slate-500">
+                          Cuota: {formatDueDateSpanish(loan.nextDueDate)}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="shrink-0 whitespace-nowrap rounded-lg bg-rose-50 px-2 py-1 font-mono text-xs font-bold text-[#B91C1C] tabular-nums">
+                      {formatMoneyDisplay(
+                        Math.min(loan.installmentAmountMinor, loan.remainingBalanceMinor),
+                        loan.currency,
+                      )}
                     </span>
                   </Link>
                 ))}

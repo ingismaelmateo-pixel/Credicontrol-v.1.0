@@ -5,7 +5,12 @@ import type { LedgerPayment, LedgerTransaction } from '../types/transaction';
 import { computeDashboardAnalyticsMinor } from './analytics';
 import { shiftPeriod } from './finance';
 
-export type ReportPresetKey = 'general' | 'categoria' | 'ingresos_gastos' | 'calendario';
+export type ReportPresetKey =
+  | 'general'
+  | 'categoria'
+  | 'ingresos_gastos'
+  | 'calendario'
+  | 'endeudamiento';
 
 export interface ReportCategorySlice {
   category: string;

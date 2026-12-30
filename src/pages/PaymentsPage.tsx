@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
+  ArrowRight,
   Calendar,
   CheckCircle2,
   CreditCard as CreditCardIcon,
+  Handshake,
   Info,
   PiggyBank,
   Plus,
@@ -42,6 +45,8 @@ export function PaymentsPage() {
     cards,
     transactions,
     ledgerPayments,
+    loans,
+    loanPayments,
     saveLedgerPayment,
     confirmPayment,
     reversePayment,
@@ -67,6 +72,14 @@ export function PaymentsPage() {
   const [busy, setBusy] = useState(false);
 
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
+  const loanMap = useMemo(() => new Map(loans.map((l) => [l.id, l])), [loans]);
+  const currencyLoanPayments = useMemo(
+    () =>
+      loanPayments
+        .filter((lp) => lp.currency === selectedCurrency)
+        .slice(0, 6),
+    [loanPayments, selectedCurrency],
+  );
 
   const cardCountsByCurrency = useMemo(
     () => ({
@@ -418,6 +431,65 @@ export function PaymentsPage() {
           />
         </div>
       </div>
+
+      {/* Connected Loan Payments Summary Section */}
+      {currencyLoanPayments.length > 0 && (
+        <section
+          aria-label="Pagos de Préstamos y Deudas"
+          className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs"
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-[#1D63DC]">
+                <Handshake className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="text-[15px] font-bold text-[#0F2749]">
+                  Pagos de Préstamos y Deudas ({selectedCurrency})
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Abonos y cuotas sincronizados desde el módulo de Préstamos y Deudas.
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/prestamos"
+              className="inline-flex items-center gap-1 text-xs font-bold text-[#1D63DC] hover:text-[#0F2749]"
+            >
+              <span>Administrar préstamos</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {currencyLoanPayments.map((lp) => {
+              const loan = loanMap.get(lp.loanId);
+              return (
+                <div
+                  key={lp.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold text-[#0F2749]">
+                      {loan?.name || 'Préstamo / Deuda'}
+                    </p>
+                    <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                      {lp.date} · {lp.paymentType} · {lp.paymentMethod}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="font-mono text-xs font-bold text-emerald-700 tabular-nums">
+                      {formatConsumoCompactMoney(lp.amountMinor, lp.currency)}
+                    </p>
+                    <p className="text-[10px] text-slate-500 tabular-nums">
+                      Cap: {formatConsumoCompactMoney(lp.principalPaidMinor, lp.currency)}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Bottom Informational Reminder Banner matching mockup */}
       {infoVisible && (

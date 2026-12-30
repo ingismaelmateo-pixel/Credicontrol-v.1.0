@@ -2,6 +2,7 @@ import type { CreditCard, MonthlyBudget, UserPreferences } from '../types/financ
 import type { ReserveRecord } from '../types/planning';
 import type { StatementRecord } from '../types/statement';
 import type { LedgerPayment, LedgerTransaction } from '../types/transaction';
+import type { LoanRecord } from '../types/loan';
 import {
   ALERT_TIMEZONE,
   DEFAULT_ALERT_PREFERENCES,
@@ -235,6 +236,7 @@ export interface EvaluateAlertsInput {
   statements: StatementRecord[];
   budgets: MonthlyBudget[];
   reserves: ReserveRecord[];
+  loans?: LoanRecord[];
   preferences?: Partial<UserPreferences> | null;
   referenceDate?: Date;
   source?: 'cloud_function' | 'client_preview';
@@ -491,6 +493,65 @@ export function evaluateFinancialAlerts(input: EvaluateAlertsInput): Notificatio
         actionRoute: '/pagos',
         cycleKey: pay.date,
       });
+    }
+  }
+
+  // 11. Active Loans & Debts due/overdue alerts
+  if (prefs.notifyDueDate && input.loans && input.loans.length > 0) {
+    for (const loan of input.loans) {
+      if (loan.status === 'Pagado' || loan.remainingBalanceMinor <= 0 || !loan.nextDueDate) {
+        continue;
+      }
+      const daysUntilDue = daysBetweenIso(now.isoDate, loan.nextDueDate);
+      const installmentFmt = formatCurrency(
+        fromMinorUnits(Math.min(loan.installmentAmountMinor, loan.remainingBalanceMinor)),
+        loan.currency,
+      );
+      const balanceFmt = formatCurrency(fromMinorUnits(loan.remainingBalanceMinor), loan.currency);
+
+      if (daysUntilDue < 0) {
+        pushAlert({
+          type: 'loan_overdue',
+          severity: 'critical',
+          title: `Cuota vencida — ${loan.name}`,
+          message: `Tu ${loan.category.toLowerCase()} con ${loan.lender || 'acreedor'} venció hace ${Math.abs(daysUntilDue)} día(s) (${loan.nextDueDate}). Cuota estimada: ${installmentFmt}.`,
+          entityType: 'loan',
+          entityId: loan.id,
+          period: now.period,
+          referenceDate: loan.nextDueDate,
+          currency: loan.currency,
+          actionRoute: '/prestamos',
+          cycleKey: loan.nextDueDate,
+        });
+      } else if (daysUntilDue === 0) {
+        pushAlert({
+          type: 'loan_due_today',
+          severity: 'critical',
+          title: `Cuota vence hoy — ${loan.name}`,
+          message: `Hoy vence la cuota (${installmentFmt}) de ${loan.name}. Saldo pendiente: ${balanceFmt}.`,
+          entityType: 'loan',
+          entityId: loan.id,
+          period: now.period,
+          referenceDate: loan.nextDueDate,
+          currency: loan.currency,
+          actionRoute: '/prestamos',
+          cycleKey: loan.nextDueDate,
+        });
+      } else if (daysUntilDue <= prefs.alertDaysBeforeDue) {
+        pushAlert({
+          type: 'loan_due_soon',
+          severity: daysUntilDue <= 2 ? 'critical' : 'warning',
+          title: `Próxima cuota — ${loan.name}`,
+          message: `Vence en ${daysUntilDue} día(s) (${loan.nextDueDate}). Cuota: ${installmentFmt} · Saldo: ${balanceFmt}.`,
+          entityType: 'loan',
+          entityId: loan.id,
+          period: now.period,
+          referenceDate: loan.nextDueDate,
+          currency: loan.currency,
+          actionRoute: '/prestamos',
+          cycleKey: loan.nextDueDate,
+        });
+      }
     }
   }
 

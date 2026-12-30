@@ -24,6 +24,7 @@ import { NotificationsPage } from './pages/NotificationsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { GastosPage } from './pages/GastosPage';
 import { UsuariosPage } from './pages/UsuariosPage';
+import { LoansPage } from './pages/LoansPage';
 
 function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
   const { user, authReady } = useAuth();
@@ -116,6 +117,14 @@ function AppRoutes() {
         element={
           <ProtectedLayout>
             <PaymentsPage />
+          </ProtectedLayout>
+        }
+      />
+      <Route
+        path="/prestamos"
+        element={
+          <ProtectedLayout>
+            <LoansPage />
           </ProtectedLayout>
         }
       />

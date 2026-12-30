@@ -7,6 +7,7 @@ import {
   ChevronDown,
   CreditCard,
   FileText,
+  Handshake,
   Home,
   LogOut,
   MailCheck,
@@ -36,6 +37,7 @@ const NAV_ITEMS = [
   { to: '/tarjetas', label: 'Mis Tarjetas', navLabel: 'Mis Tarjetas', shortLabel: 'Tarjetas', icon: CreditCard },
   { to: '/consumos', label: 'Consumos', navLabel: 'Consumos', shortLabel: 'Consumos', icon: ShoppingCart },
   { to: '/pagos', label: 'Pagos', navLabel: 'Pagos', shortLabel: 'Pagos', icon: Wallet },
+  { to: '/prestamos', label: 'Préstamos y Deudas', navLabel: 'Préstamos y Deudas', shortLabel: 'Préstamos', icon: Handshake },
   { to: '/calendario', label: 'Calendario', navLabel: 'Calendario', shortLabel: 'Fechas', icon: CalendarDays },
   { to: '/estados-de-cuenta', label: 'Estados de Cuenta', navLabel: 'Estados de Cuenta', shortLabel: 'Estados', icon: FileText },
   { to: '/ingresos', label: 'Ingresos', navLabel: 'Ingresos', shortLabel: 'Ingresos', icon: TrendingUp },
@@ -93,6 +95,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     incomes,
     generalExpenses,
     teamUsers,
+    loans,
     logout,
   } = useApp();
   const { resendVerificationEmail, refreshUser } = useAuth();
@@ -134,8 +137,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
         incomes,
         generalExpenses,
         teamUsers,
+        loans,
       }),
-    [cards, generalExpenses, incomes, ledgerPayments, searchQuery, teamUsers, transactions],
+    [cards, generalExpenses, incomes, ledgerPayments, loans, searchQuery, teamUsers, transactions],
   );
 
   useEffect(() => {
@@ -384,27 +388,29 @@ export function Layout({ children }: { children: React.ReactNode }) {
                       ? 'Buscar consumos...'
                       : currentItem.to === '/pagos'
                         ? 'Buscar pagos...'
-                        : currentItem.to === '/calendario'
-                          ? 'Buscar en el calendario...'
-                          : currentItem.to === '/estados-de-cuenta'
-                            ? 'Buscar estados de cuenta...'
-                            : currentItem.to === '/ingresos'
-                              ? 'Buscar ingresos...'
-                              : currentItem.to === '/reservas'
-                                ? 'Buscar reservas...'
-                                : currentItem.to === '/presupuestos'
-                                  ? 'Buscar presupuestos...'
-                                  : currentItem.to === '/reportes'
-                                    ? 'Buscar reportes...'
-                                    : currentItem.to === '/notificaciones'
-                                      ? 'Buscar notificaciones...'
-                                      : currentItem.to === '/configuracion'
-                                        ? 'Buscar configuraciones...'
-                                        : currentItem.to === '/gastos'
-                                          ? 'Buscar gastos...'
-                                          : currentItem.to === '/usuarios'
-                                            ? 'Buscar usuarios...'
-                                            : 'Buscar en tu sistema...'
+                        : currentItem.to === '/prestamos'
+                          ? 'Buscar préstamos...'
+                          : currentItem.to === '/calendario'
+                            ? 'Buscar en el calendario...'
+                            : currentItem.to === '/estados-de-cuenta'
+                              ? 'Buscar estados de cuenta...'
+                              : currentItem.to === '/ingresos'
+                                ? 'Buscar ingresos...'
+                                : currentItem.to === '/reservas'
+                                  ? 'Buscar reservas...'
+                                  : currentItem.to === '/presupuestos'
+                                    ? 'Buscar presupuestos...'
+                                    : currentItem.to === '/reportes'
+                                      ? 'Buscar reportes...'
+                                      : currentItem.to === '/notificaciones'
+                                        ? 'Buscar notificaciones...'
+                                        : currentItem.to === '/configuracion'
+                                          ? 'Buscar configuraciones...'
+                                          : currentItem.to === '/gastos'
+                                            ? 'Buscar gastos...'
+                                            : currentItem.to === '/usuarios'
+                                              ? 'Buscar usuarios...'
+                                              : 'Buscar en tu sistema...'
                 }
                 aria-label={
                   currentItem.to === '/tarjetas'
@@ -413,27 +419,29 @@ export function Layout({ children }: { children: React.ReactNode }) {
                       ? 'Buscar consumos'
                       : currentItem.to === '/pagos'
                         ? 'Buscar pagos'
-                        : currentItem.to === '/calendario'
-                          ? 'Buscar en el calendario'
-                          : currentItem.to === '/estados-de-cuenta'
-                            ? 'Buscar estados de cuenta'
-                            : currentItem.to === '/ingresos'
-                              ? 'Buscar ingresos'
-                              : currentItem.to === '/reservas'
-                                ? 'Buscar reservas'
-                                : currentItem.to === '/presupuestos'
-                                  ? 'Buscar presupuestos'
-                                  : currentItem.to === '/reportes'
-                                    ? 'Buscar reportes'
-                                    : currentItem.to === '/notificaciones'
-                                      ? 'Buscar notificaciones'
-                                      : currentItem.to === '/configuracion'
-                                        ? 'Buscar configuraciones'
-                                        : currentItem.to === '/gastos'
-                                          ? 'Buscar gastos'
-                                          : currentItem.to === '/usuarios'
-                                            ? 'Buscar usuarios'
-                                            : 'Buscar en tu sistema'
+                        : currentItem.to === '/prestamos'
+                          ? 'Buscar préstamos'
+                          : currentItem.to === '/calendario'
+                            ? 'Buscar en el calendario'
+                            : currentItem.to === '/estados-de-cuenta'
+                              ? 'Buscar estados de cuenta'
+                              : currentItem.to === '/ingresos'
+                                ? 'Buscar ingresos'
+                                : currentItem.to === '/reservas'
+                                  ? 'Buscar reservas'
+                                  : currentItem.to === '/presupuestos'
+                                    ? 'Buscar presupuestos'
+                                    : currentItem.to === '/reportes'
+                                      ? 'Buscar reportes'
+                                      : currentItem.to === '/notificaciones'
+                                        ? 'Buscar notificaciones'
+                                        : currentItem.to === '/configuracion'
+                                          ? 'Buscar configuraciones'
+                                          : currentItem.to === '/gastos'
+                                            ? 'Buscar gastos'
+                                            : currentItem.to === '/usuarios'
+                                              ? 'Buscar usuarios'
+                                              : 'Buscar en tu sistema'
                 }
                 className="h-10 w-full rounded-xl border border-slate-200/90 bg-slate-100/80 pr-3.5 pl-10 text-sm text-slate-800 placeholder:text-slate-400 transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus:bg-slate-800"
               />

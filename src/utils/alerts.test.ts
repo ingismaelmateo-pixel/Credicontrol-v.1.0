@@ -194,3 +194,116 @@ test('evaluateFinancialAlerts honors disabled toggles cleanly', () => {
   });
   assert.equal(alerts.length, 0);
 });
+
+test('evaluateFinancialAlerts generates loan overdue, due-today, and due-soon alerts without duplicates', () => {
+  const referenceDate = new Date('2026-12-26T14:00:00.000Z'); // 2026-12-26 10:00 AST
+  const alerts = evaluateFinancialAlerts({
+    userId: 'uid_1',
+    cards: [],
+    transactions: [],
+    payments: [],
+    statements: [],
+    budgets: [],
+    reserves: [],
+    loans: [
+      {
+        id: 'loan_overdue',
+        ownerId: 'uid_1',
+        name: 'Préstamo Vencido',
+        lender: 'Banco X',
+        category: 'Préstamo personal',
+        kind: 'Préstamo',
+        currency: 'DOP',
+        principalMinor: 5_000_000,
+        remainingBalanceMinor: 2_000_000,
+        annualInterestRate: 12,
+        installmentAmountMinor: 500_000,
+        termMonths: 12,
+        installmentsPaid: 6,
+        startDate: '2026-06-01',
+        nextDueDate: '2026-12-20',
+        frequency: 'Mensual',
+        status: 'Activo',
+        notes: '',
+        idempotencyKey: 'loan_overdue',
+        amountUnit: 'minor',
+      },
+      {
+        id: 'loan_today',
+        ownerId: 'uid_1',
+        name: 'Cuota Hoy',
+        lender: 'BHD',
+        category: 'Financiamiento',
+        kind: 'Financiamiento',
+        currency: 'DOP',
+        principalMinor: 3_000_000,
+        remainingBalanceMinor: 1_500_000,
+        annualInterestRate: 10,
+        installmentAmountMinor: 300_000,
+        termMonths: 10,
+        installmentsPaid: 5,
+        startDate: '2026-07-26',
+        nextDueDate: '2026-12-26',
+        frequency: 'Mensual',
+        status: 'Activo',
+        notes: '',
+        idempotencyKey: 'loan_today',
+        amountUnit: 'minor',
+      },
+      {
+        id: 'loan_soon',
+        ownerId: 'uid_1',
+        name: 'Préstamo Próximo',
+        lender: 'Popular',
+        category: 'Préstamo bancario',
+        kind: 'Préstamo',
+        currency: 'DOP',
+        principalMinor: 4_000_000,
+        remainingBalanceMinor: 3_200_000,
+        annualInterestRate: 11,
+        installmentAmountMinor: 400_000,
+        termMonths: 12,
+        installmentsPaid: 2,
+        startDate: '2026-10-28',
+        nextDueDate: '2026-12-28',
+        frequency: 'Mensual',
+        status: 'Activo',
+        notes: '',
+        idempotencyKey: 'loan_soon',
+        amountUnit: 'minor',
+      },
+      {
+        id: 'loan_paid',
+        ownerId: 'uid_1',
+        name: 'Liquidado',
+        lender: 'Amigo',
+        category: 'Deuda personal',
+        kind: 'Deuda',
+        currency: 'DOP',
+        principalMinor: 1_000_000,
+        remainingBalanceMinor: 0,
+        annualInterestRate: 0,
+        installmentAmountMinor: 250_000,
+        termMonths: 4,
+        installmentsPaid: 4,
+        startDate: '2026-08-01',
+        nextDueDate: '2026-12-20',
+        frequency: 'Mensual',
+        status: 'Pagado',
+        notes: '',
+        idempotencyKey: 'loan_paid',
+        amountUnit: 'minor',
+      },
+    ],
+    referenceDate,
+    preferences: resolveAlertPreferences({ alertDaysBeforeDue: 7 }),
+  });
+
+  const types = new Set(alerts.map((a) => a.type));
+  assert.ok(types.has('loan_overdue'));
+  assert.ok(types.has('loan_due_today'));
+  assert.ok(types.has('loan_due_soon'));
+  assert.equal(alerts.length, 3);
+  assert.ok(alerts.every((a) => a.actionRoute === '/prestamos'));
+});
+

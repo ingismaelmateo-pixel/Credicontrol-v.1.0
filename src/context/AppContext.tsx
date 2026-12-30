@@ -127,9 +127,23 @@ import {
 } from '../services/WorkspaceService';
 import type {
   GeneralExpenseRecord,
+  GeneralPaymentMethod,
   TeamUserRecord,
   UserActivityRecord,
 } from '../types/workspace';
+import {
+  deleteLoanDoc,
+  deleteLoanPaymentAtomic,
+  recordLoanPaymentAtomic,
+  saveLoanDoc,
+  subscribeToLoanCollections,
+  type SaveLoanInput,
+} from '../services/LoanService';
+import type {
+  LoanPaymentRecord,
+  LoanPaymentType,
+  LoanRecord,
+} from '../types/loan';
 import { buildUserInitials } from '../utils/usuariosView';
 import { applyCardCascadeDeleteToState } from '../utils/cardCascade';
 import { resolveReceiptMimeType, validateReceiptFile } from '../utils/receipts';
@@ -272,6 +286,28 @@ export interface AppContextValue {
   ) => Promise<string>;
   deleteTeamUser: (member: TeamUserRecord) => Promise<void>;
   logUserActivity: (input: CreateUserActivityInput) => Promise<void>;
+  // Préstamos y Deudas
+  loans: LoanRecord[];
+  loanPayments: LoanPaymentRecord[];
+  loansMigrationPending: boolean;
+  saveLoan: (
+    input: SaveLoanInput,
+    existing: LoanRecord | null,
+    options?: { syncDisbursementToIncome?: boolean },
+  ) => Promise<{ id: string; duplicate: boolean; storedLocally: boolean; record: LoanRecord }>;
+  deleteLoan: (loanId: string) => Promise<void>;
+  recordLoanPayment: (input: {
+    loan: LoanRecord;
+    date: string;
+    amountMinor: number;
+    paymentType: LoanPaymentType;
+    paymentMethod: GeneralPaymentMethod;
+    reference: string;
+    notes: string;
+    syncToExpenses: boolean;
+    idempotencyKey: string;
+  }) => Promise<{ id: string; duplicate: boolean; payment: LoanPaymentRecord }>;
+  deleteLoanPayment: (payment: LoanPaymentRecord) => Promise<void>;
 }
 
 const DEFAULT_PREFS: UserPreferences = {
@@ -313,6 +349,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [generalExpenses, setGeneralExpenses] = useState<GeneralExpenseRecord[]>([]);
   const [teamUsers, setTeamUsers] = useState<TeamUserRecord[]>([]);
   const [userActivities, setUserActivities] = useState<UserActivityRecord[]>([]);
+  const [loans, setLoans] = useState<LoanRecord[]>([]);
+  const [loanPayments, setLoanPayments] = useState<LoanPaymentRecord[]>([]);
+  const [loansMigrationPending, setLoansMigrationPending] = useState(false);
 
   const resetLocalState = useCallback(() => {
     setCards([]);
@@ -334,6 +373,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setGeneralExpenses([]);
     setTeamUsers([]);
     setUserActivities([]);
+    setLoans([]);
+    setLoanPayments([]);
+    setLoansMigrationPending(false);
   }, []);
 
   // Clear state when signed out
@@ -392,6 +434,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       onTeamUsers: setTeamUsers,
       onUserActivities: setUserActivities,
     });
+    const unsubLoans = subscribeToLoanCollections(uid, {
+      onLoans: setLoans,
+      onLoanPayments: setLoanPayments,
+      onMigrationStatus: setLoansMigrationPending,
+    });
     const unsubForeground = subscribeToForegroundPushMessages((payload) => {
       toast.info(`${payload.title}: ${payload.body}`);
     });
@@ -400,6 +447,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       unsubNotifs();
       unsubDevices();
       unsubWorkspace();
+      unsubLoans();
       unsubForeground();
     };
   }, [authReady, uid, user?.displayName]);
@@ -1778,6 +1826,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       statements: statementRecords,
       budgets,
       reserves,
+      loans,
       preferences,
       source: 'client_preview',
     });
@@ -1831,6 +1880,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     cards,
     isDemoMode,
     ledgerPayments,
+    loans,
     notificationDevices,
     notifications,
     preferences,
@@ -2221,6 +2271,213 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [isDemoMode, logUserActivity, uid],
   );
 
+  const saveLoan = useCallback(
+    async (
+      input: SaveLoanInput,
+      existing: LoanRecord | null,
+      options?: { syncDisbursementToIncome?: boolean },
+    ): Promise<{ id: string; duplicate: boolean; storedLocally: boolean; record: LoanRecord }> => {
+      if (!uid) throw new Error('Debes iniciar sesión.');
+      const res = await saveLoanDoc(uid, input, existing);
+      if (res.storedLocally) {
+        setLoansMigrationPending(true);
+      }
+      if (!res.duplicate) {
+        setLoans((prev) =>
+          existing
+            ? prev.map((item) => (item.id === res.record.id ? res.record : item))
+            : [res.record, ...prev.filter((item) => item.id !== res.record.id)],
+        );
+      }
+      if (!existing && !res.duplicate && options?.syncDisbursementToIncome) {
+        const disbId = `inc_loandisb_${res.record.id}`;
+        await saveIncome({
+          name: `Desembolso: ${res.record.name}`,
+          category: 'Otros',
+          amountMinor: res.record.principalMinor,
+          currency: res.record.currency,
+          date: res.record.startDate,
+          frequency: 'Único',
+          description: `Desembolso de ${res.record.category} (${res.record.lender || res.record.name})`,
+          status: 'Recibido',
+          reconciled: false,
+          idempotencyKey: disbId,
+        });
+        const nowIso = new Date().toISOString();
+        setIncomes((prev) => {
+          if (prev.some((i) => i.id === disbId)) return prev;
+          return [
+            {
+              id: disbId,
+              ownerId: uid,
+              name: `Desembolso: ${res.record.name}`,
+              category: 'Otros',
+              amountMinor: res.record.principalMinor,
+              currency: res.record.currency,
+              date: res.record.startDate,
+              billingPeriod: res.record.startDate.slice(0, 7),
+              frequency: 'Único',
+              description: `Desembolso de ${res.record.category} (${res.record.lender || res.record.name})`,
+              status: 'Recibido',
+              reconciled: false,
+              idempotencyKey: disbId,
+              amountUnit: 'minor',
+              createdAt: nowIso,
+              updatedAt: nowIso,
+            },
+            ...prev,
+          ];
+        });
+      }
+      return res;
+    },
+    [saveIncome, uid],
+  );
+
+  const deleteLoan = useCallback(
+    async (loanId: string): Promise<void> => {
+      if (!uid) throw new Error('Debes iniciar sesión.');
+      const linkedExpenseIds = Array.from(
+        new Set(
+          loanPayments
+            .filter((p) => p.loanId === loanId && p.linkedExpenseId)
+            .map((p) => p.linkedExpenseId as string),
+        ),
+      );
+      const res = await deleteLoanDoc(uid, loanId);
+      if (res.storedLocally) {
+        setLoansMigrationPending(true);
+      }
+      setLoans((prev) => prev.filter((item) => item.id !== loanId));
+      setLoanPayments((prev) => prev.filter((p) => p.loanId !== loanId));
+      if (linkedExpenseIds.length > 0) {
+        const linkedSet = new Set(linkedExpenseIds);
+        setGeneralExpenses((prev) => prev.filter((g) => !linkedSet.has(g.id)));
+        for (const expenseId of linkedExpenseIds) {
+          await deleteGeneralExpense(expenseId).catch(() => {});
+        }
+      }
+    },
+    [deleteGeneralExpense, loanPayments, uid],
+  );
+
+  const recordLoanPayment = useCallback(
+    async (input: {
+      loan: LoanRecord;
+      date: string;
+      amountMinor: number;
+      paymentType: LoanPaymentType;
+      paymentMethod: GeneralPaymentMethod;
+      reference: string;
+      notes: string;
+      syncToExpenses: boolean;
+      idempotencyKey: string;
+    }): Promise<{ id: string; duplicate: boolean; payment: LoanPaymentRecord }> => {
+      if (!uid) throw new Error('Debes iniciar sesión.');
+      const payId = input.idempotencyKey.startsWith('lpay_')
+        ? input.idempotencyKey
+        : `lpay_${input.idempotencyKey}`;
+      const linkedExpenseId = input.syncToExpenses ? `gexp_loan_${payId}` : undefined;
+
+      const res = await recordLoanPaymentAtomic(uid, {
+        loan: input.loan,
+        date: input.date,
+        amountMinor: input.amountMinor,
+        paymentType: input.paymentType,
+        paymentMethod: input.paymentMethod,
+        reference: input.reference,
+        notes: input.notes,
+        linkedExpenseId,
+        idempotencyKey: payId,
+      });
+
+      if (res.storedLocally) {
+        setLoansMigrationPending(true);
+      }
+
+      if (!res.duplicate) {
+        setLoanPayments((prev) => [
+          res.payment,
+          ...prev.filter((p) => p.id !== res.payment.id),
+        ]);
+        setLoans((prev) =>
+          prev.map((l) => (l.id === res.updatedLoan.id ? res.updatedLoan : l)),
+        );
+
+        if (input.syncToExpenses && linkedExpenseId) {
+          const expensePayload: SaveGeneralExpenseInput = {
+            id: linkedExpenseId,
+            idempotencyKey: linkedExpenseId,
+            date: input.date,
+            description: `${input.paymentType}: ${input.loan.name}`,
+            merchant: input.loan.lender || input.loan.name,
+            category: 'Otros',
+            amountMinor: res.payment.amountMinor,
+            currency: input.loan.currency,
+            paymentMethod: input.paymentMethod,
+            recurrence: 'Único',
+            status: 'Pagado',
+            notes:
+              input.notes.trim() ||
+              `Pago registrado desde Préstamos y Deudas (${input.loan.category})`,
+          };
+          await saveGeneralExpense(expensePayload, null);
+          const nowIso = new Date().toISOString();
+          setGeneralExpenses((prev) => {
+            if (prev.some((g) => g.id === linkedExpenseId)) return prev;
+            return [
+              {
+                id: linkedExpenseId,
+                ownerId: uid,
+                date: expensePayload.date,
+                billingPeriod: expensePayload.date.slice(0, 7),
+                description: expensePayload.description,
+                merchant: expensePayload.merchant,
+                category: expensePayload.category,
+                amountMinor: expensePayload.amountMinor,
+                currency: expensePayload.currency,
+                paymentMethod: expensePayload.paymentMethod,
+                recurrence: expensePayload.recurrence,
+                status: expensePayload.status,
+                notes: expensePayload.notes,
+                idempotencyKey: linkedExpenseId,
+                amountUnit: 'minor',
+                createdAt: nowIso,
+                updatedAt: nowIso,
+              },
+              ...prev,
+            ];
+          });
+        }
+      }
+
+      return { id: res.id, duplicate: res.duplicate, payment: res.payment };
+    },
+    [saveGeneralExpense, uid],
+  );
+
+  const deleteLoanPayment = useCallback(
+    async (payment: LoanPaymentRecord): Promise<void> => {
+      if (!uid) throw new Error('Debes iniciar sesión.');
+      const targetLoan = loans.find((l) => l.id === payment.loanId);
+      const res = await deleteLoanPaymentAtomic(uid, payment, targetLoan);
+      if (res.storedLocally) {
+        setLoansMigrationPending(true);
+      }
+      setLoanPayments((prev) => prev.filter((p) => p.id !== payment.id));
+      if (res.restoredLoan) {
+        const restored = res.restoredLoan;
+        setLoans((prev) => prev.map((l) => (l.id === restored.id ? restored : l)));
+      }
+      if (payment.linkedExpenseId) {
+        const linkedId = payment.linkedExpenseId;
+        setGeneralExpenses((prev) => prev.filter((g) => g.id !== linkedId));
+        await deleteGeneralExpense(linkedId).catch(() => {});
+      }
+    },
+    [deleteGeneralExpense, loans, uid],
+  );
+
   const value = useMemo<AppContextValue>(
     () => ({
       user,
@@ -2298,6 +2555,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       saveTeamUser,
       deleteTeamUser,
       logUserActivity,
+      loans,
+      loanPayments,
+      loansMigrationPending,
+      saveLoan,
+      deleteLoan,
+      recordLoanPayment,
+      deleteLoanPayment,
     }),
     [
       user,
@@ -2375,6 +2639,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       saveTeamUser,
       deleteTeamUser,
       logUserActivity,
+      loans,
+      loanPayments,
+      loansMigrationPending,
+      saveLoan,
+      deleteLoan,
+      recordLoanPayment,
+      deleteLoanPayment,
     ],
   );
 

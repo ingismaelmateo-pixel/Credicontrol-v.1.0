@@ -386,6 +386,61 @@ create table if not exists public.user_activities (
 );
 create index if not exists idx_user_act_owner on public.user_activities (owner_id, timestamp_iso desc);
 
+-- 15. Préstamos, Deudas y Financiamientos + Historial de Abonos/Pagos
+create table if not exists public.loans (
+  id text primary key,
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  name text not null,
+  lender text not null,
+  category text not null default 'Préstamo personal',
+  kind text not null default 'Préstamo',
+  currency text not null default 'DOP' check (currency in ('DOP', 'USD')),
+  principal_minor bigint not null check (principal_minor > 0),
+  remaining_balance_minor bigint not null check (remaining_balance_minor >= 0),
+  annual_interest_rate numeric(6, 2) not null default 0,
+  installment_amount_minor bigint not null check (installment_amount_minor > 0),
+  term_months integer not null default 1 check (term_months >= 1),
+  installments_paid integer not null default 0 check (installments_paid >= 0),
+  start_date text not null,
+  next_due_date text not null,
+  frequency text not null default 'Mensual',
+  status text not null default 'Activo' check (status in ('Activo', 'Pendiente', 'Vencido', 'Pagado')),
+  linked_card_id text,
+  notes text not null default '',
+  idempotency_key text not null,
+  amount_unit text not null default 'minor',
+  data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now()),
+  unique (owner_id, idempotency_key)
+);
+create index if not exists idx_loans_owner_due on public.loans (owner_id, next_due_date asc);
+
+create table if not exists public.loan_payments (
+  id text primary key,
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  loan_id text not null references public.loans(id) on delete cascade,
+  date text not null,
+  billing_period text not null,
+  amount_minor bigint not null check (amount_minor > 0),
+  principal_paid_minor bigint not null default 0 check (principal_paid_minor >= 0),
+  interest_paid_minor bigint not null default 0 check (interest_paid_minor >= 0),
+  currency text not null default 'DOP' check (currency in ('DOP', 'USD')),
+  payment_type text not null default 'Cuota',
+  payment_method text not null default 'Transferencia bancaria',
+  reference text not null default '',
+  notes text not null default '',
+  linked_expense_id text,
+  idempotency_key text not null,
+  amount_unit text not null default 'minor',
+  data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now()),
+  unique (owner_id, idempotency_key)
+);
+create index if not exists idx_loan_pay_owner_date on public.loan_payments (owner_id, date desc);
+create index if not exists idx_loan_pay_loan on public.loan_payments (owner_id, loan_id, date desc);
+
 -- =====================================================================
 -- Triggers de updated_at
 -- =====================================================================
@@ -396,7 +451,8 @@ begin
   foreach tbl in array array[
     'preferences', 'cards', 'expenses', 'transactions', 'payments',
     'statement_records', 'budgets', 'incomes', 'reserves',
-    'notifications', 'notification_devices', 'general_expenses', 'team_users'
+    'notifications', 'notification_devices', 'general_expenses', 'team_users',
+    'loans', 'loan_payments'
   ] loop
     execute format('drop trigger if exists trg_%I_updated_at on public.%I;', tbl, tbl);
     execute format(
@@ -419,7 +475,7 @@ begin
     'statement_records', 'statement_audit_logs', 'budgets',
     'incomes', 'income_audit_logs', 'reserves', 'reserve_movements',
     'notifications', 'notification_devices', 'general_expenses',
-    'team_users', 'user_activities'
+    'team_users', 'user_activities', 'loans', 'loan_payments'
   ] loop
     execute format('alter table public.%I enable row level security;', tbl);
     execute format('drop policy if exists %I_owner_select on public.%I;', tbl, tbl);
@@ -491,7 +547,7 @@ begin
     'preferences', 'cards', 'expenses', 'transactions', 'payments',
     'statement_records', 'budgets', 'incomes', 'reserves',
     'notifications', 'notification_devices', 'general_expenses',
-    'team_users', 'user_activities'
+    'team_users', 'user_activities', 'loans', 'loan_payments'
   ] loop
     if not exists (
       select 1

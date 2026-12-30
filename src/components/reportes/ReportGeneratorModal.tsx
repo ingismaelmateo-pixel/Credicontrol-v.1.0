@@ -66,6 +66,7 @@ export type DetailedReportType =
   | 'consumos'
   | 'pagos'
   | 'deudas'
+  | 'endeudamiento'
   | 'categoria'
   | 'tarjeta'
   | 'banco'
@@ -88,6 +89,7 @@ interface ReportGeneratorModalProps {
 
 const REPORT_OPTIONS: { value: DetailedReportType; label: string }[] = [
   { value: 'movimientos', label: 'Reporte general (movimientos)' },
+  { value: 'endeudamiento', label: 'Reporte de endeudamiento (préstamos y tarjetas)' },
   { value: 'categoria', label: 'Gastos por categoría' },
   { value: 'ingresos', label: 'Ingresos y flujo' },
   { value: 'calendario', label: 'Calendario de vencimientos y reservas' },
@@ -109,6 +111,7 @@ export function ReportGeneratorModal({ launch, onOpenChange }: ReportGeneratorMo
     incomes,
     reserves,
     statementRecords,
+    loans,
   } = useApp();
 
   const [reportType, setReportType] = useState<DetailedReportType>(launch.reportType);
@@ -221,6 +224,7 @@ export function ReportGeneratorModal({ launch, onOpenChange }: ReportGeneratorMo
       setFirestoreTxPage(null);
       setFirestorePayPage(null);
       setFirestoreHasMore(false);
+      setLoadingPage(false);
       return;
     }
 
@@ -529,6 +533,71 @@ export function ReportGeneratorModal({ launch, onOpenChange }: ReportGeneratorMo
       };
     }
 
+    if (reportType === 'endeudamiento') {
+      const cols: ExportTableColumn[] = [
+        { header: 'Tipo / Categoría', key: 'tipo' },
+        { header: 'Descripción', key: 'nombre' },
+        { header: 'Institución', key: 'institucion' },
+        { header: 'Capital / Límite', key: 'original' },
+        { header: 'Saldo actual', key: 'saldo' },
+        { header: 'Cuota / Tasa', key: 'cuota' },
+        { header: 'Estado', key: 'estado' },
+      ];
+      const currencyLoans = loans.filter((l) => l.currency === cur);
+      const loanRows = currencyLoans.map((l) => ({
+        tipo: l.category,
+        nombre: l.name,
+        institucion: l.lender || 'Personal',
+        original: formatCurrency(fromMinorUnits(l.principalMinor), cur),
+        saldo: formatCurrency(fromMinorUnits(l.remainingBalanceMinor), cur),
+        cuota: `${formatCurrency(fromMinorUnits(l.installmentAmountMinor), cur)} (${l.annualInterestRate.toFixed(1)}%)`,
+        estado: l.status,
+      }));
+      const cardRows = currencyCards
+        .filter((c) => c.status !== 'Cancelada')
+        .map((c) => {
+          const ledger = computeCardLedgerBalanceMinor(c, transactions, ledgerPayments);
+          const limitVal =
+            typeof c.creditLimitMinor === 'number'
+              ? fromMinorUnits(c.creditLimitMinor)
+              : c.creditLimit;
+          return {
+            tipo: 'Tarjeta de Crédito',
+            nombre: `${c.name} (•••• ${c.lastFour})`,
+            institucion: c.bank,
+            original: formatCurrency(limitVal, cur),
+            saldo: formatCurrency(fromMinorUnits(Math.max(0, ledger.postedBalanceMinor)), cur),
+            cuota: `Util. ${ledger.utilizationPercent.toFixed(1)}%`,
+            estado: c.status,
+          };
+        });
+      const chart = [
+        ...currencyLoans
+          .filter((l) => l.remainingBalanceMinor > 0)
+          .map((l) => ({
+            name: l.name.length > 16 ? `${l.name.slice(0, 14)}…` : l.name,
+            total: fromMinorUnits(l.remainingBalanceMinor),
+          })),
+        ...currencyCards
+          .filter((c) => c.status !== 'Cancelada')
+          .map((c) => {
+            const ledger = computeCardLedgerBalanceMinor(c, transactions, ledgerPayments);
+            return {
+              name: c.name.length > 16 ? `${c.name.slice(0, 14)}…` : c.name,
+              total: Math.max(0, fromMinorUnits(ledger.postedBalanceMinor)),
+            };
+          })
+          .filter((x) => x.total > 0),
+      ];
+      return {
+        title: 'Reporte de Endeudamiento Consolidado',
+        columns: cols,
+        allRows: [...loanRows, ...cardRows],
+        chartData: chart.slice(0, 10),
+        isPaginatedReport: false,
+      };
+    }
+
     if (reportType === 'deudas') {
       const cols: ExportTableColumn[] = [
         { header: 'Tarjeta', key: 'tarjeta' },
@@ -726,6 +795,7 @@ export function ReportGeneratorModal({ launch, onOpenChange }: ReportGeneratorMo
     filters.periodMode,
     launch.month,
     ledgerPayments,
+    loans,
     reportType,
     reserves,
     statementRecords,

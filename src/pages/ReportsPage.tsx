@@ -40,6 +40,7 @@ export function ReportsPage() {
     localReserveMovements,
     budgets,
     statementRecords,
+    loans,
     preferences,
   } = useApp();
 
@@ -48,11 +49,13 @@ export function ReportsPage() {
   const hasDop =
     cards.some((c) => c.currency === 'DOP') ||
     transactions.some((t) => t.currency === 'DOP') ||
-    incomes.some((i) => i.currency === 'DOP');
+    incomes.some((i) => i.currency === 'DOP') ||
+    loans.some((l) => l.currency === 'DOP');
   const hasUsd =
     cards.some((c) => c.currency === 'USD') ||
     transactions.some((t) => t.currency === 'USD') ||
-    incomes.some((i) => i.currency === 'USD');
+    incomes.some((i) => i.currency === 'USD') ||
+    loans.some((l) => l.currency === 'USD');
   const showCurrencyToggle = hasDop && hasUsd;
 
   const [selectedCurrency, setSelectedCurrency] = useState<Currency>(
@@ -126,6 +129,7 @@ export function ReportsPage() {
     if (preset === 'general') openReportModal('movimientos');
     else if (preset === 'categoria') openReportModal('categoria');
     else if (preset === 'ingresos_gastos') openReportModal('ingresos');
+    else if (preset === 'endeudamiento') openReportModal('endeudamiento');
     else openReportModal('calendario');
   };
 

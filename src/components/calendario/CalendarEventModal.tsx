@@ -198,7 +198,20 @@ export function CalendarEventModal({
                         Estado de cuenta
                       </button>
                     )}
-                    {(ev.type === 'paid' || ev.type === 'other') && (
+                    {ev.loanId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          navigate('/prestamos');
+                        }}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] px-3 text-xs font-semibold text-white transition-all hover:brightness-105 cursor-pointer"
+                      >
+                        <Wallet className="h-3.5 w-3.5" />
+                        Ver en Préstamos
+                      </button>
+                    )}
+                    {(ev.type === 'paid' || ev.type === 'other') && !ev.loanId && (
                       <button
                         type="button"
                         onClick={() => {

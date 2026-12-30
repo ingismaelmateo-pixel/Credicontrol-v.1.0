@@ -71,7 +71,7 @@ function getCountdownPillStyle(ev: CalendarEventItem) {
 }
 
 export function CalendarPage() {
-  const { cards, transactions, ledgerPayments, incomes, saveLedgerPayment } = useApp();
+  const { cards, transactions, ledgerPayments, incomes, loans, loanPayments, saveLedgerPayment } = useApp();
 
   const todayIso = useMemo(() => getTodayIso(), []);
   const currentPeriod = useMemo(() => getCurrentPeriod(), []);
@@ -120,9 +120,11 @@ export function CalendarPage() {
         transactions,
         ledgerPayments,
         incomes,
+        loans,
+        loanPayments,
         todayIso,
       }),
-    [cards, incomes, ledgerPayments, selectedPeriod, todayIso, transactions],
+    [cards, incomes, ledgerPayments, loanPayments, loans, selectedPeriod, todayIso, transactions],
   );
 
   // Visible events for the grid (filtered by interactive legend toggles)
@@ -144,6 +146,8 @@ export function CalendarPage() {
               transactions,
               ledgerPayments,
               incomes,
+              loans,
+              loanPayments,
               todayIso,
             });
 
@@ -160,6 +164,8 @@ export function CalendarPage() {
     enabledTypes,
     incomes,
     ledgerPayments,
+    loanPayments,
+    loans,
     monthEvents,
     selectedPeriod,
     todayIso,
@@ -176,9 +182,11 @@ export function CalendarPage() {
         transactions,
         ledgerPayments,
         incomes,
+        loans,
+        loanPayments,
         todayIso,
       }),
-    [cards, incomes, ledgerPayments, selectedYear, todayIso, transactions],
+    [cards, incomes, ledgerPayments, loanPayments, loans, selectedYear, todayIso, transactions],
   );
 
   const kpis = useMemo(
@@ -199,11 +207,23 @@ export function CalendarPage() {
         transactions,
         ledgerPayments,
         incomes,
+        loans,
+        loanPayments,
         todayIso,
         limit: 12,
         basePeriod: selectedPeriod >= currentPeriod ? selectedPeriod : currentPeriod,
       }),
-    [cards, currentPeriod, incomes, ledgerPayments, selectedPeriod, todayIso, transactions],
+    [
+      cards,
+      currentPeriod,
+      incomes,
+      ledgerPayments,
+      loanPayments,
+      loans,
+      selectedPeriod,
+      todayIso,
+      transactions,
+    ],
   );
 
   const upcomingEventsPreview = upcomingEventsAll.slice(0, 5);

@@ -216,4 +216,67 @@ describe('calendarioView utilities', () => {
     assert.equal(formatCountdownLabel(5), 'En 5 días');
     assert.equal(formatCountdownLabel(-2), 'Hace 2 días');
   });
+
+  it('buildCalendarEventsForPeriod includes loan due dates and recorded loan payments', () => {
+    const events = buildCalendarEventsForPeriod({
+      period: '2027-01',
+      cards: sampleCards,
+      transactions: sampleTx,
+      ledgerPayments: samplePayments,
+      loans: [
+        {
+          id: 'loan_cal_1',
+          ownerId: 'u1',
+          name: 'Préstamo Personal',
+          lender: 'Banco Popular',
+          category: 'Préstamo personal',
+          kind: 'Préstamo',
+          currency: 'DOP',
+          principalMinor: 5_000_000,
+          remainingBalanceMinor: 3_200_000,
+          annualInterestRate: 12,
+          installmentAmountMinor: 500_000,
+          termMonths: 12,
+          installmentsPaid: 4,
+          startDate: '2026-09-18',
+          nextDueDate: '2027-01-18',
+          frequency: 'Mensual',
+          status: 'Activo',
+          notes: '',
+          idempotencyKey: 'loan_cal_1',
+          amountUnit: 'minor',
+        },
+      ],
+      loanPayments: [
+        {
+          id: 'lp_cal_1',
+          ownerId: 'u1',
+          loanId: 'loan_cal_1',
+          date: '2027-01-09',
+          billingPeriod: '2027-01',
+          amountMinor: 500_000,
+          principalPaidMinor: 468_000,
+          interestPaidMinor: 32_000,
+          currency: 'DOP',
+          paymentType: 'Cuota',
+          paymentMethod: 'Transferencia bancaria',
+          reference: 'LP-1',
+          notes: '',
+          idempotencyKey: 'lp_cal_1',
+          amountUnit: 'minor',
+        },
+      ],
+      todayIso: '2027-01-05',
+    });
+
+    const loanDue = events.find((e) => e.loanId === 'loan_cal_1' && e.type === 'due');
+    const loanPaid = events.find((e) => e.loanId === 'loan_cal_1' && e.type === 'paid');
+    assert.ok(loanDue);
+    assert.equal(loanDue.date, '2027-01-18');
+    assert.equal(loanDue.amountMinor, 500_000);
+    assert.ok(loanPaid);
+    assert.equal(loanPaid.date, '2027-01-09');
+    assert.equal(loanPaid.amountMinor, 500_000);
+  });
 });
+

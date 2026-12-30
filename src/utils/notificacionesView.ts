@@ -173,7 +173,7 @@ export function getNotificationBadgeMeta(item: NotificationRecord): Notification
   if (item.severity === 'critical') {
     return { label: 'Crítica', variant: 'critical', iconKind: 'alert' };
   }
-  if (item.type === 'due_soon' || item.type === 'cutoff_soon') {
+  if (item.type === 'due_soon' || item.type === 'cutoff_soon' || item.type === 'loan_due_soon') {
     return { label: 'Recordatorio', variant: 'reminder', iconKind: 'calendar' };
   }
   if (item.severity === 'warning') {

@@ -1,5 +1,6 @@
 import type { CreditCard, Currency } from '../types/finance';
 import type { IncomeRecord } from '../types/planning';
+import type { LoanPaymentRecord, LoanRecord } from '../types/loan';
 import type { LedgerPayment, LedgerTransaction } from '../types/transaction';
 import type { GeneralExpenseRecord, TeamUserRecord } from '../types/workspace';
 import { fromMinorUnits } from './calculations';
@@ -27,7 +28,7 @@ export interface PeriodDeltas {
 
 export interface RecentActivityItem {
   id: string;
-  kind: 'expense' | 'payment' | 'income';
+  kind: 'expense' | 'payment' | 'income' | 'loan_payment';
   title: string;
   subtitle: string;
   date: string;
@@ -39,7 +40,15 @@ export interface RecentActivityItem {
 
 export interface QuickSearchResult {
   id: string;
-  type: 'module' | 'card' | 'transaction' | 'payment' | 'income' | 'generalExpense' | 'teamUser';
+  type:
+    | 'module'
+    | 'card'
+    | 'transaction'
+    | 'payment'
+    | 'income'
+    | 'generalExpense'
+    | 'teamUser'
+    | 'loan';
   title: string;
   subtitle: string;
   route: string;
@@ -51,6 +60,7 @@ const SYSTEM_MODULES: Array<{ id: string; title: string; subtitle: string; route
   { id: 'mod_cards', title: 'Mis Tarjetas', subtitle: 'Límites, balances y disponibilidad', route: '/tarjetas', keywords: 'tarjetas credito limite visa mastercard' },
   { id: 'mod_exp', title: 'Consumos', subtitle: 'Compras, cuotas y devoluciones', route: '/consumos', keywords: 'consumos gastos compras establecimientos cuotas' },
   { id: 'mod_pay', title: 'Pagos', subtitle: 'Registro y abonos a tarjetas', route: '/pagos', keywords: 'pagos abonos transferencias' },
+  { id: 'mod_loans', title: 'Préstamos y Deudas', subtitle: 'Préstamos, deudas, cuotas y amortización', route: '/prestamos', keywords: 'prestamos deudas cuotas amortizacion financiamientos abonos' },
   { id: 'mod_cal', title: 'Calendario', subtitle: 'Fechas de corte y vencimiento', route: '/calendario', keywords: 'calendario corte vencimiento fechas limite' },
   { id: 'mod_stmt', title: 'Estados de Cuenta', subtitle: 'Conciliación bancaria por ciclo', route: '/estados-de-cuenta', keywords: 'estados cuenta conciliacion banco corte' },
   { id: 'mod_inc', title: 'Ingresos', subtitle: 'Salarios, honorarios y entradas', route: '/ingresos', keywords: 'ingresos salario entradas dinero' },
@@ -142,11 +152,23 @@ export function buildRecentActivityFeed(params: {
   payments: LedgerPayment[];
   incomes: IncomeRecord[];
   cards: CreditCard[];
+  loans?: LoanRecord[];
+  loanPayments?: LoanPaymentRecord[];
   currency: Currency;
   limit?: number;
 }): RecentActivityItem[] {
-  const { transactions, payments, incomes, cards, currency, limit = 5 } = params;
+  const {
+    transactions,
+    payments,
+    incomes,
+    cards,
+    loans = [],
+    loanPayments = [],
+    currency,
+    limit = 5,
+  } = params;
   const cardMap = new Map(cards.map((c) => [c.id, c]));
+  const loanMap = new Map(loans.map((l) => [l.id, l]));
 
   const items: Array<RecentActivityItem & { sortKey: string }> = [];
 
@@ -181,6 +203,22 @@ export function buildRecentActivityFeed(params: {
       currency: pay.currency,
       route: '/pagos',
       sortKey: `${pay.date}_${String(pay.createdAt || '')}`,
+    });
+  }
+
+  for (const lp of loanPayments) {
+    if (lp.currency !== currency) continue;
+    const loan = loanMap.get(lp.loanId);
+    items.push({
+      id: `lpay_${lp.id}`,
+      kind: 'loan_payment',
+      title: `${lp.paymentType}: ${loan?.name || 'Préstamo'}`,
+      subtitle: `${lp.paymentMethod}${loan?.lender ? ` · ${loan.lender}` : ''}`,
+      date: lp.date,
+      amountMinor: lp.amountMinor,
+      currency: lp.currency,
+      route: '/prestamos',
+      sortKey: `${lp.date}_${String(lp.createdAt || '')}`,
     });
   }
 
@@ -229,6 +267,7 @@ export function filterGlobalSystemSearch(params: {
   incomes: IncomeRecord[];
   generalExpenses?: GeneralExpenseRecord[];
   teamUsers?: TeamUserRecord[];
+  loans?: LoanRecord[];
 }): QuickSearchResult[] {
   const q = params.query.trim().toLowerCase();
   if (!q) return [];
@@ -337,6 +376,20 @@ export function filterGlobalSystemSearch(params: {
       });
     }
     if (results.length >= 16) break;
+  }
+
+  for (const loan of params.loans || []) {
+    if (`${loan.name} ${loan.lender} ${loan.category} ${loan.kind} ${loan.status} prestamo deuda`.toLowerCase().includes(q)) {
+      results.push({
+        id: `search_loan_${loan.id}`,
+        type: 'loan',
+        title: loan.name,
+        subtitle: `${loan.category} · ${loan.lender || loan.status}`,
+        route: '/prestamos',
+        amountLabel: `${loan.currency} ${fromMinorUnits(loan.remainingBalanceMinor).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      });
+    }
+    if (results.length >= 18) break;
   }
 
   return results.slice(0, 8);

@@ -10,7 +10,10 @@ export type AlertType =
   | 'budget_80'
   | 'budget_100'
   | 'reserve_incomplete'
-  | 'pending_payment';
+  | 'pending_payment'
+  | 'loan_due_soon'
+  | 'loan_due_today'
+  | 'loan_overdue';
 
 export type AlertSeverity = 'info' | 'warning' | 'critical';
 
@@ -35,7 +38,7 @@ export interface NotificationRecord {
   severity: AlertSeverity;
   title: string;
   message: string;
-  entityType: 'card' | 'budget' | 'reserve' | 'payment';
+  entityType: 'card' | 'budget' | 'reserve' | 'payment' | 'loan';
   entityId: string;
   period: string; // YYYY-MM
   referenceDate: string; // YYYY-MM-DD (America/Santo_Domingo)
@@ -110,6 +113,9 @@ export const ALERT_TYPE_LABELS: Record<AlertType, string> = {
   budget_100: 'Presupuesto al 100%',
   reserve_incomplete: 'Reserva incompleta',
   pending_payment: 'Pago pendiente',
+  loan_due_soon: 'Cuota de préstamo próxima',
+  loan_due_today: 'Cuota de préstamo hoy',
+  loan_overdue: 'Préstamo vencido',
 };
 
 export const ALERT_SEVERITY_LABELS: Record<AlertSeverity, string> = {

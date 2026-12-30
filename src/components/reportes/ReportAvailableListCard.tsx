@@ -3,6 +3,7 @@ import {
   CalendarDays,
   ChevronRight,
   Filter,
+  Handshake,
   PieChart,
   TrendingUp,
 } from 'lucide-react';
@@ -41,6 +42,12 @@ const PRESET_ITEMS: Array<{
     title: 'Calendario Financiero',
     subtitle: 'Tus vencimientos y pagos',
     Icon: CalendarDays,
+  },
+  {
+    key: 'endeudamiento',
+    title: 'Reporte de Endeudamiento',
+    subtitle: 'Préstamos, deudas, tasas y tarjetas',
+    Icon: Handshake,
   },
 ];
 
